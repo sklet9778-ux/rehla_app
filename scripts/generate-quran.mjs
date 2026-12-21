@@ -349,7 +349,78 @@ async function main() {
     };
   }
 
-  const TARGET = 16;
+
+  function genOddOneOut(pool, rnd, used) {
+    // ثلاث آيات من سور هذا الحزب وواحدة دخيلة من خارج الحزب
+    const inPool = shuffle(pool.filter((a) => words(a.text).length <= 12 && uniqueText(a) && !used.has(a.global)), rnd);
+    if (inPool.length < 3) return null;
+    const three = inPool.slice(0, 3);
+    const poolGlobals = new Set(pool.map((a) => a.global));
+    const outsiders = allAyahs.filter((a) => !poolGlobals.has(a.global) && words(a.text).length <= 12 && uniqueText(a)
+      && !three.some((t) => t.surah === a.surah));
+    if (!outsiders.length) return null;
+    const odd = pick(outsiders, rnd);
+    three.forEach((a) => used.add(a.global));
+    return {
+      type: 'mcq', difficulty: 3,
+      prompt: 'ما الآية الدخيلة؟ ثلاث من هذه الآيات من هذا الحزب، وواحدة ليست منه:',
+      options: shuffle([...three.map((a) => a.text), odd.text], rnd),
+      answer: odd.text,
+      explanation: expl(odd, odd.hizb, 'هذه الآية الدخيلة؛ فهي ليست من آيات هذا الحزب.'),
+    };
+  }
+  function genSurahOrder(pool, rnd) {
+    const surahNumbers = [...new Set(pool.map((a) => a.surah))];
+    const meta = surahMeta.get(pick(surahNumbers, rnd));
+    return {
+      type: 'symbol', difficulty: 2,
+      prompt: `ما ترتيب سورة ${meta.name} في المصحف؟`,
+      options: numberOptions(meta.number, rnd, [1, -1, 2, -2, 5, -5, 10, -10]),
+      answer: String(meta.number),
+      explanation: `سورة ${meta.name} هي السورة رقم ${meta.number} في ترتيب المصحف، وعدد آياتها ${meta.numberOfAyahs}.`,
+    };
+  }
+  function genJuz(pool, rnd, used) {
+    const cands = pool.filter((a) => words(a.text).length <= 12 && uniqueText(a) && !used.has(a.global));
+    if (!cands.length) return null;
+    const a = pick(cands, rnd); used.add(a.global);
+    return {
+      type: 'symbol', difficulty: 3,
+      prompt: `في أي جزء من أجزاء القرآن تقع هذه الآية؟ ﴿${a.text}﴾`,
+      options: numberOptions(a.juz, rnd), answer: String(a.juz),
+      explanation: expl(a, a.hizb, `وهي في الجزء ${a.juz}.`),
+    };
+  }
+  function genCompleteStart(pool, rnd, used) {
+    const cands = pool.filter((a) => { const w = words(a.text).length; return w >= 7 && w <= 20 && !used.has(a.global); });
+    if (!cands.length) return null;
+    const a = pick(cands, rnd);
+    const w = words(a.text);
+    const cut = Math.max(3, Math.floor(w.length * 0.45));
+    const head = w.slice(0, cut).join(' ');
+    const tail = w.slice(cut).join(' ');
+    // التتمة المعروضة يجب أن تحدد البداية وحدها
+    const tailOccurrences = allAyahs.filter((x) => x.text.endsWith(tail)).length;
+    if (tailOccurrences !== 1) return null;
+    used.add(a.global);
+    const heads = new Set([head]);
+    for (const other of shuffle(pool, rnd)) {
+      const ow = words(other.text);
+      if (ow.length >= 7 && other.global !== a.global) {
+        heads.add(ow.slice(0, Math.max(3, Math.floor(ow.length * 0.45))).join(' '));
+      }
+      if (heads.size === 4) break;
+    }
+    if (heads.size < 4) return null;
+    return {
+      type: 'fill', difficulty: 3,
+      prompt: `أكمل بداية الآية: ﴿… ${tail}﴾`,
+      options: shuffle([...heads], rnd), answer: head,
+      explanation: expl(a, a.hizb, `الآية كاملة: ﴿${a.text}﴾.`),
+    };
+  }
+
+  const TARGET = 24;
   function buildStage(stageId, pool, hizb, extraGenerators = []) {
     const rnd = mulberry32(stageId * 7919 + 13);
     const used = new Set();
@@ -370,6 +441,14 @@ async function main() {
       () => genChained(pool, rnd, used),
       () => genFill(pool, rnd, used),
       () => genTrueFalse(pool, rnd, used),
+      () => genOddOneOut(pool, rnd, used),
+      () => genCompleteStart(pool, rnd, used),
+      () => genSurahOrder(pool, rnd),
+      () => genJuz(pool, rnd, used),
+      () => genComplete(pool, rnd, used),
+      () => genWhichSurah(pool, rnd, used),
+      () => genMatching(pool, rnd),
+      () => genChained(pool, rnd, used),
       ...extraGenerators.map((g) => () => g(rnd)),
     ];
     const out = [];
@@ -387,7 +466,14 @@ async function main() {
         || genMakkiMadani(pool, rnd);
       if (q) out.push(q);
     }
-    return out.map((q, i) => ({
+    const seenKeys = new Set();
+    const deduped = out.filter((q) => {
+      const key = `${q.prompt}|${q.answer}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+    return deduped.map((q, i) => ({
       id: `quran-${stageId}-${i + 1}`,
       sectionId: 'quran',
       stageId: `quran-${stageId}`,
@@ -441,6 +527,37 @@ async function main() {
       explanation: 'العبارة خاطئة؛ سورة الفاتحة مكية على قول الجمهور، وهي أول سور المصحف وعدد آياتها 7.',
     }),
     (rnd) => ({
+      type: 'mcq', difficulty: 1, prompt: 'ما أقصر سورة في القرآن الكريم؟',
+      options: shuffle(['الكوثر', 'الإخلاص', 'العصر', 'النصر'], rnd), answer: 'الكوثر',
+      explanation: 'سورة الكوثر أقصر سور القرآن، وعدد آياتها ثلاث آيات.',
+    }),
+    (rnd) => ({
+      type: 'symbol', difficulty: 1, prompt: 'كم عدد آيات سورة الكوثر؟',
+      options: numberOptions(3, rnd, [1, -1, 2, -2, 3, -3]), answer: '3',
+      explanation: 'سورة الكوثر ثلاث آيات، وهي أقصر سور القرآن الكريم.',
+    }),
+    (rnd) => ({
+      type: 'mcq', difficulty: 2, prompt: 'ما السورة التي لا تبدأ بالبسملة؟',
+      options: shuffle(['التوبة', 'الأنفال', 'يونس', 'هود'], rnd), answer: 'التوبة',
+      explanation: 'سورة التوبة هي السورة الوحيدة التي لا تُفتتح بالبسملة.',
+    }),
+    (rnd) => ({
+      type: 'mcq', difficulty: 2, prompt: 'ما أطول آية في القرآن الكريم؟',
+      options: shuffle(['آية الدَّين في سورة البقرة', 'آية الكرسي', 'خواتيم سورة البقرة', 'أول آية في سورة المائدة'], rnd),
+      answer: 'آية الدَّين في سورة البقرة',
+      explanation: 'أطول آيات القرآن آية الدَّين، وهي الآية 282 من سورة البقرة.',
+    }),
+    (rnd) => ({
+      type: 'mcq', difficulty: 1, prompt: 'ما أول سورة في ترتيب المصحف؟',
+      options: shuffle(['الفاتحة', 'البقرة', 'العلق', 'المدثر'], rnd), answer: 'الفاتحة',
+      explanation: 'أول سور المصحف سورة الفاتحة، وتليها سورة البقرة.',
+    }),
+    (rnd) => ({
+      type: 'mcq', difficulty: 1, prompt: 'ما آخر سورة في ترتيب المصحف؟',
+      options: shuffle(['الناس', 'الفلق', 'الإخلاص', 'النصر'], rnd), answer: 'الناس',
+      explanation: 'آخر سور المصحف سورة الناس، وقبلها سورة الفلق.',
+    }),
+    (rnd) => ({
       type: 'symbol', difficulty: 1, prompt: 'كم عدد آيات سورة الفاتحة؟',
       options: numberOptions(7, rnd, [1, -1, 2, -2, 3, -3]), answer: '7',
       explanation: 'عدد آيات سورة الفاتحة سبع آيات، ولذلك تُسمى السبع المثاني.',
@@ -450,7 +567,14 @@ async function main() {
   const stage1Rnd = mulberry32(101);
   const stage1General = general.map((g) => g(stage1Rnd));
   const stage1FromFatiha = buildStage(1, fatiha, 1).slice(0, TARGET - stage1General.length);
-  const stage1 = [...stage1General, ...stage1FromFatiha].map((q, i) => ({
+  const stage1Keys = new Set();
+  const stage1Merged = [...stage1General, ...stage1FromFatiha].filter((q) => {
+    const key = `${q.prompt}|${q.answer}`;
+    if (stage1Keys.has(key)) return false;
+    stage1Keys.add(key);
+    return true;
+  });
+  const stage1 = stage1Merged.map((q, i) => ({
     id: `quran-1-${i + 1}`, sectionId: 'quran', stageId: 'quran-1',
     status: 'approved', source: SOURCE, ...q,
     id: `quran-1-${i + 1}`,

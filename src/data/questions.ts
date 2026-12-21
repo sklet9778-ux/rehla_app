@@ -12,6 +12,14 @@ import batch2C from './batch2-c';
 import batch2D from './batch2-d';
 import batch2E from './batch2-e';
 import batch2F from './batch2-f';
+import expandA from './expand-a';
+import expandB from './expand-b';
+import expandC from './expand-c';
+import expandD from './expand-d';
+import expandE from './expand-e';
+import expandF from './expand-f';
+import expandG from './expand-g';
+import expandH from './expand-h';
 import { shuffle } from '../game/logic';
 
 /** خلط حتمي للخيارات بحسب معرف السؤال حتى لا تكون الإجابة دائمًا أولًا */
@@ -26,11 +34,18 @@ function seededShuffle(options: string[], seedText: string): string[] {
 }
 
 function buildHandwritten(): Question[] {
-  const pools = {
-    ...handwrittenA, ...handwrittenB,
-    ...batch1A, ...batch1B, ...batch1C, ...batch1D,
-    ...batch2A, ...batch2B, ...batch2C, ...batch2D, ...batch2E, ...batch2F,
-  };
+  // دمج مصفوفات المرحلة الواحدة من كل الدفعات (لا استبدالها)
+  const pools: Record<string, (typeof handwrittenA)[string]> = {};
+  for (const part of [
+    handwrittenA, handwrittenB,
+    batch1A, batch1B, batch1C, batch1D,
+    batch2A, batch2B, batch2C, batch2D, batch2E, batch2F,
+    expandA, expandB, expandC, expandD, expandE, expandF, expandG, expandH,
+  ]) {
+    for (const [stageId, drafts] of Object.entries(part)) {
+      pools[stageId] = [...(pools[stageId] ?? []), ...drafts];
+    }
+  }
   const out: Question[] = [];
   for (const [stageId, drafts] of Object.entries(pools)) {
     const sectionId = stageId.split('-')[0];

@@ -146,7 +146,25 @@ export function selectQuestions(
     if (chosen.length >= count) break;
     if (!chosen.includes(q)) chosen.push(q);
   }
-  return shuffle(chosen, rnd);
+  // ترتيب الجولة بحيث لا تتجاور صيغتان متماثلتان قدر الإمكان
+  const remaining = shuffle(chosen, rnd);
+  const ordered: Question[] = [];
+  while (remaining.length) {
+    const prevType = ordered[ordered.length - 1]?.type;
+    // اختر النوع الأكثر بقاءً غير السابق حتى لا تنحشر صيغة واحدة في النهاية
+    const counts = new Map<string, number>();
+    for (const q of remaining) counts.set(q.type, (counts.get(q.type) ?? 0) + 1);
+    let bestIdx = 0;
+    let bestCount = -1;
+    remaining.forEach((q, i) => {
+      if (q.type !== prevType && (counts.get(q.type) ?? 0) > bestCount) {
+        bestCount = counts.get(q.type) ?? 0;
+        bestIdx = i;
+      }
+    });
+    ordered.push(remaining.splice(bestIdx, 1)[0]);
+  }
+  return ordered;
 }
 
 // ---------- الإنجازات ----------

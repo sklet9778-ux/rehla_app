@@ -271,3 +271,54 @@ describe('استيراد بنك الأسئلة', () => {
     expect(validateQuestionBank([{ ...chained, chain: undefined }]).ok).toBe(false);
   });
 });
+
+describe('تدقيق بنك الأسئلة الموسّع', () => {
+  it('كل مرحلة فيها 20 سؤالًا على الأقل (القرآن 23+) ولا مرحلة فارغة', () => {
+    for (const section of SECTIONS) {
+      for (const stage of section.stages) {
+        const pool = questionsForStage(stage.id, []);
+        const min = section.id === 'quran' ? 23 : 20;
+        expect(pool.length, `${stage.id} فيها ${pool.length}`).toBeGreaterThanOrEqual(min);
+      }
+    }
+  });
+  it('لا undefined، وكل سؤال له مصدر وشرح، والإجابة ضمن الخيارات دون تكرار', () => {
+    const ids = new Set<string>();
+    for (const q of BUILTIN_QUESTIONS) {
+      expect(ids.has(q.id), `معرف مكرر ${q.id}`).toBe(false);
+      ids.add(q.id);
+      expect(JSON.stringify(q)).not.toContain('undefined');
+      expect(q.source.trim().length, q.id).toBeGreaterThan(2);
+      expect(q.explanation.trim().length, q.id).toBeGreaterThan(2);
+      if (q.options) {
+        expect(q.options, q.id).toContain(q.answer);
+        expect(new Set(q.options).size, q.id).toBe(q.options.length);
+      }
+      if (q.type === 'matching') {
+        const lefts = (q.pairs ?? []).map((p) => p.left);
+        const rights = (q.pairs ?? []).map((p) => p.right);
+        expect(new Set(lefts).size, q.id).toBe(lefts.length);
+        expect(new Set(rights).size, q.id).toBe(rights.length);
+      }
+      if (q.type === 'ordering') {
+        expect((q.items ?? []).length, q.id).toBeGreaterThanOrEqual(2);
+        expect(q.answer, q.id).toBe((q.items ?? []).join(' '));
+      }
+      if (q.type === 'chained') {
+        expect(q.chain?.options, q.id).toContain(q.chain?.answer);
+      }
+    }
+  });
+  it('أطول سورة هي البقرة (انحدار)', () => {
+    const q = BUILTIN_QUESTIONS.find((x) => x.prompt.includes('أطول سورة'));
+    expect(q?.answer).toBe('البقرة');
+  });
+  it('الجولة لا تجاور صيغتين متماثلتين غالبًا', () => {
+    for (const stageId of ['hadith-1', 'fiqh-4', 'seerah-9', 'quran-2']) {
+      const chosen = selectQuestions(questionsForStage(stageId, []), 10, 2);
+      for (let i = 1; i < chosen.length; i++) {
+        expect(chosen[i].type, `${stageId} موضع ${i}`).not.toBe(chosen[i - 1].type);
+      }
+    }
+  });
+});
