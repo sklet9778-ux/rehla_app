@@ -69,12 +69,12 @@ async function main() {
   const surahMeta = new Map();
   for (const s of surahs) {
     // اسم السورة دون تشكيل (الـAPI يورده مجرورًا بعد «سورةُ») ليصلح خيارًا مستقلًا
-    const name = s.name.replace(/^سُورَةُ\s+/, '')
-      .replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '')
-      .replace(/ٱ/g, 'ا').trim();
+    const name = s.name.replace(/^سُورَةُ\s+/, '').replace(/ٱٓ/g, 'آ').replace(/آ/g, 'آ')
+      .replace(/[\u064B-\u0655\u0670\u0640\u06D6-\u06ED]/g, '').replace(/ٓ/g, '')
+      .replace(/ٱ/g, 'ا').replace(/آ/g, 'آ').trim();
     surahMeta.set(s.number, {
       number: s.number, name, revelation: s.revelationType,
-      numberOfAyahs: s.numberOfAyahs,
+      numberOfAyahs: s.ayahs.length, // الـAPI لا يورد numberOfAyahs؛ كان undefined فانهار سؤال أطول سورة وعدد الآيات
     });
     for (const a of s.ayahs) {
       allAyahs.push({
@@ -88,6 +88,23 @@ async function main() {
   console.log(`سور: ${surahs.length}، آيات: ${allAyahs.length}`);
 
   const byGlobal = new Map(allAyahs.map((a) => [a.global, a]));
+  // فهارس التفرّد: آية/بداية متكررة حرفيًا تجعل أكثر من إجابة صحيحة، فتُستبعد
+  const textCount = new Map();
+  const startCount = new Map();
+  const prefixCount = new Map();
+  for (const a of allAyahs) {
+    textCount.set(a.text, (textCount.get(a.text) || 0) + 1);
+    const w = words(a.text);
+    const st = w.slice(0, 4).join(' ');
+    startCount.set(st, (startCount.get(st) || 0) + 1);
+    for (let k = 3; k < w.length; k++) {
+      const pre = w.slice(0, k).join(' ');
+      prefixCount.set(pre, (prefixCount.get(pre) || 0) + 1);
+    }
+  }
+  const uniqueText = (a) => textCount.get(a.text) === 1;
+  // سور مختلف في مكيتها/مدنيتها (الإتقان عن الحصار وغيره) — لا تُسأل
+  const DISPUTED_REVELATION = new Set([1, 13, 16, 22, 29, 47, 55, 61, 64, 76, 80, 83, 89, 92, 97, 98, 99, 110, 112, 113, 114]);
   const questions = [];
   const stagesMeta = [];
 
@@ -120,10 +137,12 @@ async function main() {
   function genComplete(pool, rnd, used) {
     const cands = pool.filter((a) => { const w = words(a.text).length; return w >= 7 && w <= 20 && !used.has(a.global); });
     if (!cands.length) return null;
-    const a = pick(cands, rnd); used.add(a.global);
+    const a = pick(cands, rnd);
     const w = words(a.text);
     const cut = Math.max(3, Math.floor(w.length * 0.55));
     const head = w.slice(0, cut).join(' ');
+    if (prefixCount.get(head) !== 1) return null; // بداية متكررة = تتمة غير محسومة
+    used.add(a.global);
     const tail = w.slice(cut).join(' ');
     const tails = new Set([tail]);
     for (const other of shuffle(pool, rnd)) {
@@ -143,7 +162,7 @@ async function main() {
     };
   }
   function genWhichSurah(pool, rnd, used) {
-    const cands = pool.filter((a) => words(a.text).length <= 16 && !used.has(a.global));
+    const cands = pool.filter((a) => words(a.text).length <= 16 && uniqueText(a) && !used.has(a.global));
     if (!cands.length) return null;
     const a = pick(cands, rnd); used.add(a.global);
     return {
@@ -155,7 +174,7 @@ async function main() {
     };
   }
   function genAyahNumber(pool, rnd, used) {
-    const cands = pool.filter((a) => words(a.text).length <= 16 && a.numberInSurah > 2 && !used.has(a.global));
+    const cands = pool.filter((a) => words(a.text).length <= 16 && a.numberInSurah > 2 && uniqueText(a) && !used.has(a.global));
     if (!cands.length) return null;
     const a = pick(cands, rnd); used.add(a.global);
     return {
@@ -168,7 +187,7 @@ async function main() {
   function genNextPrev(pool, rnd, used, dir) {
     const cands = pool.filter((a) => {
       const target = byGlobal.get(a.global + dir);
-      return target && target.surah === a.surah && words(a.text).length <= 14
+      return target && target.surah === a.surah && uniqueText(a) && words(a.text).length <= 14
         && words(target.text).length <= 14 && !used.has(a.global);
     });
     if (!cands.length) return null;
@@ -192,7 +211,7 @@ async function main() {
     };
   }
   function genFill(pool, rnd, used) {
-    const cands = pool.filter((a) => { const w = words(a.text).length; return w >= 6 && w <= 18 && !used.has(a.global); });
+    const cands = pool.filter((a) => { const w = words(a.text).length; return w >= 6 && w <= 18 && uniqueText(a) && !used.has(a.global); });
     if (!cands.length) return null;
     const a = pick(cands, rnd); used.add(a.global);
     const w = words(a.text);
@@ -222,7 +241,9 @@ async function main() {
       const w = words(a.text);
       const start = Math.floor(rnd() * Math.max(1, w.length - 4));
       const slice = w.slice(start, start + 5);
-      if (slice.length === 5 && new Set(slice.map(stripMarks)).size === 5) {
+      const sliceText = slice.join(' ');
+      const sliceOccurrences = allAyahs.filter((x) => x.text.includes(sliceText)).length;
+      if (slice.length === 5 && new Set(slice.map(stripMarks)).size === 5 && sliceOccurrences === 1) {
         used.add(a.global);
         return {
           type: 'ordering', difficulty: 3,
@@ -235,7 +256,8 @@ async function main() {
     return null;
   }
   function genMakkiMadani(pool, rnd) {
-    const surahNumbers = [...new Set(pool.map((a) => a.surah))];
+    const surahNumbers = [...new Set(pool.map((a) => a.surah))].filter((n) => !DISPUTED_REVELATION.has(n));
+    if (!surahNumbers.length) return null;
     const n = pick(surahNumbers, rnd);
     const meta = surahMeta.get(n);
     const answer = meta.revelation === 'Meccan' ? 'مكية' : 'مدنية';
@@ -247,7 +269,7 @@ async function main() {
     };
   }
   function genTrueFalse(pool, rnd, used) {
-    const cands = pool.filter((a) => words(a.text).length <= 14 && !used.has(a.global));
+    const cands = pool.filter((a) => words(a.text).length <= 14 && uniqueText(a) && !used.has(a.global));
     if (!cands.length) return null;
     const a = pick(cands, rnd); used.add(a.global);
     const truthful = rnd() < 0.5;
@@ -268,10 +290,11 @@ async function main() {
         prompt: `كم عدد آيات سورة ${meta.name}؟`,
         options: numberOptions(meta.numberOfAyahs, rnd, [1, -1, 2, -2, 5, -5, 10, -10]),
         answer: String(meta.numberOfAyahs),
-        explanation: `عدد آيات سورة ${meta.name} ${meta.numberOfAyahs} آية، وهي ${meta.revelation === 'Meccan' ? 'مكية' : 'مدنية'}.`,
+        explanation: `عدد آيات سورة ${meta.name} ${meta.numberOfAyahs} آية بعدّ المصحف (العدّ الكوفي)، وهي ${meta.revelation === 'Meccan' ? 'مكية' : 'مدنية'}${DISPUTED_REVELATION.has(meta.number) ? ' على المشهور، وفيها خلاف' : ''}.`,
       };
     }
-    const a = pick(pool.filter((x) => words(x.text).length <= 12), rnd) || pick(pool, rnd);
+    const a = pick(pool.filter((x) => words(x.text).length <= 12 && uniqueText(x)), rnd);
+    if (!a) return null;
     return {
       type: 'symbol', difficulty: 2,
       prompt: `في أي حزب تقع هذه الآية؟ ﴿${a.text}﴾`,
@@ -284,7 +307,8 @@ async function main() {
     for (const a of pool) if (!bySurah.has(a.surah)) bySurah.set(a.surah, a);
     const starts = (a) => words(a.text).slice(0, 4).join(' ') + ' …';
     if (bySurah.size >= 4) {
-      const chosen = shuffle([...bySurah.values()], rnd).slice(0, 4);
+      const chosen = shuffle([...bySurah.values()].filter((a) => startCount.get(words(a.text).slice(0,4).join(' ')) === 1), rnd).slice(0, 4);
+      if (chosen.length < 4) return null;
       const pairs = chosen.map((a) => ({ left: starts(a), right: a.surahName }));
       if (new Set(pairs.map((p) => p.left)).size < 4) return null;
       return {
@@ -294,7 +318,10 @@ async function main() {
         explanation: 'كل بداية آية من سورة مختلفة داخل هذا الحزب؛ راجع مواضعها في المصحف.',
       };
     }
-    const chosen = shuffle(pool.filter((a) => words(a.text).length >= 4), rnd).slice(0, 4);
+    const firstSurah = pool[0].surah;
+    const chosen = shuffle(pool.filter((a) => a.surah === firstSurah && words(a.text).length >= 4
+      && startCount.get(words(a.text).slice(0,4).join(' ')) === 1), rnd).slice(0, 4);
+    if (chosen.length < 4) return null;
     const pairs = chosen.map((a) => ({ left: starts(a), right: `الآية ${a.numberInSurah}` }));
     if (new Set(pairs.map((p) => p.left)).size < 4 || new Set(pairs.map((p) => p.right)).size < 4) return null;
     return {
@@ -305,7 +332,7 @@ async function main() {
     };
   }
   function genChained(pool, rnd, used) {
-    const cands = pool.filter((a) => words(a.text).length <= 14 && a.numberInSurah > 2 && !used.has(a.global));
+    const cands = pool.filter((a) => words(a.text).length <= 14 && a.numberInSurah > 2 && uniqueText(a) && !used.has(a.global));
     if (!cands.length) return null;
     const a = pick(cands, rnd); used.add(a.global);
     return {
@@ -411,7 +438,7 @@ async function main() {
       type: 'truefalse', difficulty: 1,
       prompt: 'صح أم خطأ: سورة الفاتحة سورة مدنية.',
       options: ['صح', 'خطأ'], answer: 'خطأ',
-      explanation: 'العبارة خاطئة؛ سورة الفاتحة مكية، وهي أول سور المصحف وعدد آياتها 7.',
+      explanation: 'العبارة خاطئة؛ سورة الفاتحة مكية على قول الجمهور، وهي أول سور المصحف وعدد آياتها 7.',
     }),
     (rnd) => ({
       type: 'symbol', difficulty: 1, prompt: 'كم عدد آيات سورة الفاتحة؟',

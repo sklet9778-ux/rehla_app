@@ -2,6 +2,10 @@ import type { Question } from '../types';
 import quranQuestions from './quran-questions.json';
 import handwrittenA from './handwritten';
 import handwrittenB from './handwritten-rest';
+import batch1A from './batch1-a';
+import batch1B from './batch1-b';
+import batch1C from './batch1-c';
+import batch1D from './batch1-d';
 import { shuffle } from '../game/logic';
 
 /** خلط حتمي للخيارات بحسب معرف السؤال حتى لا تكون الإجابة دائمًا أولًا */
@@ -16,7 +20,7 @@ function seededShuffle(options: string[], seedText: string): string[] {
 }
 
 function buildHandwritten(): Question[] {
-  const pools = { ...handwrittenA, ...handwrittenB };
+  const pools = { ...handwrittenA, ...handwrittenB, ...batch1A, ...batch1B, ...batch1C, ...batch1D };
   const out: Question[] = [];
   for (const [stageId, drafts] of Object.entries(pools)) {
     const sectionId = stageId.split('-')[0];

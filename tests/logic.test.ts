@@ -112,10 +112,41 @@ describe('بنك الأسئلة المدمج', () => {
       expect(questionsForStage(stageId, []).length, stageId).toBeGreaterThanOrEqual(10);
     }
   });
-  it('بقية المراحل قيد الإعداد (بلا أسئلة) عدا القرآن', () => {
-    expect(questionsForStage('hadith-2', [])).toHaveLength(0);
+  it('المراحل 2 و3 مملوءة في كل قسم ومتن، وما بعدها قيد الإعداد', () => {
+    const filled = [
+      'hadith-2', 'hadith-3', 'aqeedah-2', 'aqeedah-3', 'fiqh-2', 'fiqh-3',
+      'seerah-2', 'seerah-3', 'ulum-2', 'ulum-3', 'mustalah-2', 'mustalah-3',
+      'tazkiyah-2', 'tazkiyah-3', 'arabic-2', 'arabic-3',
+      'mutun-nawawi-2', 'mutun-nawawi-3', 'mutun-usul-2', 'mutun-usul-3',
+      'mutun-qawaid-2', 'mutun-qawaid-3', 'mutun-tawhid-2', 'mutun-tawhid-3',
+      'mutun-tuhfa-2', 'mutun-tuhfa-3', 'mutun-bayquni-2', 'mutun-bayquni-3',
+      'mutun-adab-2', 'mutun-adab-3',
+    ];
+    for (const stageId of filled) {
+      expect(questionsForStage(stageId, []).length, stageId).toBeGreaterThanOrEqual(10);
+    }
+    expect(questionsForStage('hadith-4', [])).toHaveLength(0);
     expect(questionsForStage('fiqh-12', [])).toHaveLength(0);
     expect(questionsForStage('mutun-tuhfa-6', [])).toHaveLength(0);
+  });
+  it('أطول سورة هي البقرة (286 آية) — انحدار خطأ undefined', () => {
+    const longest = BUILTIN_QUESTIONS.find((q) => q.prompt.includes('أطول سورة'));
+    expect(longest?.answer).toBe('البقرة');
+    expect(longest?.explanation).toContain('286');
+    const baqarahCount = BUILTIN_QUESTIONS.find(
+      (q) => q.prompt === 'كم عدد آيات سورة البقرة؟',
+    );
+    expect(baqarahCount?.answer).toBe('286');
+  });
+  it('لا undefined ولا NaN في أي سؤال، وخيارات العدد رقمية وكاملة', () => {
+    for (const q of BUILTIN_QUESTIONS) {
+      expect(JSON.stringify(q)).not.toContain('undefined');
+      expect(JSON.stringify(q)).not.toContain('NaN');
+      if (q.prompt.startsWith('كم عدد آيات سورة')) {
+        expect(q.options).toHaveLength(4);
+        expect(q.options!.every((o) => /^\d+$/.test(o))).toBe(true);
+      }
+    }
   });
   it('كل سؤال مكتمل الحقول وإجابته ضمن خياراته ومعتمد', () => {
     for (const q of BUILTIN_QUESTIONS) {
