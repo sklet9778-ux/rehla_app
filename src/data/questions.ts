@@ -20,6 +20,11 @@ import expandE from './expand-e';
 import expandF from './expand-f';
 import expandG from './expand-g';
 import expandH from './expand-h';
+import booksFawzan from './books-fawzan';
+import booksRaheeq from './books-raheeq';
+import booksArkan from './books-arkan';
+import booksAdab from './books-adab';
+import booksUthaymin from './books-uthaymin';
 import { shuffle } from '../game/logic';
 
 /** خلط حتمي للخيارات بحسب معرف السؤال حتى لا تكون الإجابة دائمًا أولًا */
@@ -41,6 +46,7 @@ function buildHandwritten(): Question[] {
     batch1A, batch1B, batch1C, batch1D,
     batch2A, batch2B, batch2C, batch2D, batch2E, batch2F,
     expandA, expandB, expandC, expandD, expandE, expandF, expandG, expandH,
+    booksFawzan, booksRaheeq, booksArkan, booksAdab, booksUthaymin,
   ]) {
     for (const [stageId, drafts] of Object.entries(part)) {
       pools[stageId] = [...(pools[stageId] ?? []), ...drafts];
