@@ -6,6 +6,12 @@ import batch1A from './batch1-a';
 import batch1B from './batch1-b';
 import batch1C from './batch1-c';
 import batch1D from './batch1-d';
+import batch2A from './batch2-a';
+import batch2B from './batch2-b';
+import batch2C from './batch2-c';
+import batch2D from './batch2-d';
+import batch2E from './batch2-e';
+import batch2F from './batch2-f';
 import { shuffle } from '../game/logic';
 
 /** خلط حتمي للخيارات بحسب معرف السؤال حتى لا تكون الإجابة دائمًا أولًا */
@@ -20,7 +26,11 @@ function seededShuffle(options: string[], seedText: string): string[] {
 }
 
 function buildHandwritten(): Question[] {
-  const pools = { ...handwrittenA, ...handwrittenB, ...batch1A, ...batch1B, ...batch1C, ...batch1D };
+  const pools = {
+    ...handwrittenA, ...handwrittenB,
+    ...batch1A, ...batch1B, ...batch1C, ...batch1D,
+    ...batch2A, ...batch2B, ...batch2C, ...batch2D, ...batch2E, ...batch2F,
+  };
   const out: Question[] = [];
   for (const [stageId, drafts] of Object.entries(pools)) {
     const sectionId = stageId.split('-')[0];

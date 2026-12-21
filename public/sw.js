@@ -1,7 +1,7 @@
 /* سيرفس ووركر «رِحْلَة» — يعمل دون اتصال بعد أول زيارة.
    قاعدة مهمة: قائمة التخزين المسبق تحتوي فقط ملفات ثابتة موجودة فعلًا في dist
    (لا خطوط ولا أيقونات بأسماء متغيرة). ملفات JS/CSS ذات البصمة تُخزَّن وقت التشغيل. */
-const VERSION = 'rihla-v2';
+const VERSION = 'rihla-v3';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 

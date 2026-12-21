@@ -112,7 +112,7 @@ describe('بنك الأسئلة المدمج', () => {
       expect(questionsForStage(stageId, []).length, stageId).toBeGreaterThanOrEqual(10);
     }
   });
-  it('المراحل 2 و3 مملوءة في كل قسم ومتن، وما بعدها قيد الإعداد', () => {
+  it('كل مراحل الأقسام والمتون مملوءة، لا مرحلة قيد الإعداد', () => {
     const filled = [
       'hadith-2', 'hadith-3', 'aqeedah-2', 'aqeedah-3', 'fiqh-2', 'fiqh-3',
       'seerah-2', 'seerah-3', 'ulum-2', 'ulum-3', 'mustalah-2', 'mustalah-3',
@@ -125,9 +125,17 @@ describe('بنك الأسئلة المدمج', () => {
     for (const stageId of filled) {
       expect(questionsForStage(stageId, []).length, stageId).toBeGreaterThanOrEqual(10);
     }
-    expect(questionsForStage('hadith-4', [])).toHaveLength(0);
-    expect(questionsForStage('fiqh-12', [])).toHaveLength(0);
-    expect(questionsForStage('mutun-tuhfa-6', [])).toHaveLength(0);
+    expect(questionsForStage('hadith-4', []).length).toBeGreaterThanOrEqual(10);
+    expect(questionsForStage('fiqh-12', []).length).toBeGreaterThanOrEqual(10);
+    expect(questionsForStage('mutun-tuhfa-6', []).length).toBeGreaterThanOrEqual(10);
+  });
+  it('كل مرحلة في كل قسم فيها 10 أسئلة معتمدة على الأقل', () => {
+    for (const section of SECTIONS) {
+      for (const stage of section.stages) {
+        expect(questionsForStage(stage.id, []).length, stage.id).toBeGreaterThanOrEqual(10);
+      }
+    }
+    expect(BUILTIN_QUESTIONS.length).toBeGreaterThanOrEqual(2100);
   });
   it('أطول سورة هي البقرة (286 آية) — انحدار خطأ undefined', () => {
     const longest = BUILTIN_QUESTIONS.find((q) => q.prompt.includes('أطول سورة'));
